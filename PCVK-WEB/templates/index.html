@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deteksi Facial Palsy</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --ok-bg: #dcfce7;
+      --ok-text: #166534;
+      --warn-bg: #fef9c3;
+      --warn-text: #854d0e;
+      --err-bg: #fee2e2;
+      --err-text: #991b1b;
+      --border: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 560px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.06);
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.45rem;
+    }
+
+    .subtitle {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .status-banner {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      margin-bottom: 18px;
+      line-height: 1.45;
+    }
+
+    .status-banner.warn {
+      display: block;
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border: 1px solid #fde047;
+    }
+
+    .dropzone {
+      border: 2px dashed #cbd5e1;
+      border-radius: 12px;
+      padding: 28px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: #f8fafc;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+
+    .dropzone input {
+      display: none;
+    }
+
+    .dropzone p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .preview-wrap {
+      display: none;
+      margin-top: 16px;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 10px;
+    }
+
+    .preview-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px;
+      background: #f8fafc;
+      text-align: center;
+    }
+
+    .preview-item img {
+      width: 100%;
+      height: 90px;
+      border-radius: 6px;
+      object-fit: cover;
+    }
+
+    .preview-name {
+      margin-top: 4px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .results-list {
+      margin-top: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn {
+      width: 100%;
+      margin-top: 18px;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .result {
+      display: none;
+      margin-top: 20px;
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .result.ok {
+      display: block;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border-color: #86efac;
+    }
+
+    .result.palsy,
+    .result.err {
+      display: block;
+      background: var(--err-bg);
+      color: var(--err-text);
+      border-color: #fca5a5;
+    }
+
+    .result-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .result-meta {
+      font-size: 0.88rem;
+      opacity: 0.9;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <h1>Deteksi Facial Palsy</h1>
+    <p class="subtitle">Unggah foto wajah menghadap kamera untuk analisis 51 landmark &amp; 29 fitur simetri wajah.</p>
+
+    <div id="statusBanner" class="status-banner"></div>
+
+    <div style="margin-bottom: 16px;">
+      <label for="apiUrl" style="display:block; font-size:0.85rem; color:var(--muted); margin-bottom:6px;">
+        URL API Endpoint (default: <code>/predict</code> atau masukkan URL ngrok Colab)
+      </label>
+      <input type="text" id="apiUrl" value="/predict"
+        placeholder="https://handiness-scooter-aspire.ngrok-free.dev/predict"
+        style="width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font-size:0.9rem;" />
+    </div>
+
+    <label class="dropzone" id="dropzone">
+      <input type="file" id="imageInput" accept="image/*" multiple />
+      <p id="dropText">Klik atau seret satu atau beberapa foto wajah ke sini (JPG / PNG)</p>
+    </label>
+
+    <div class="preview-wrap" id="previewWrap" style="display:none;"></div>
+
+    <button class="btn" id="predictBtn" disabled>Deteksi Facial Palsy</button>
+
+    <div class="results-list" id="resultsList"></div>
+  </main>
+
+  <script>
+    const imageInput = document.getElementById("imageInput");
+    const dropzone = document.getElementById("dropzone");
+    const dropText = document.getElementById("dropText");
+    const previewWrap = document.getElementById("previewWrap");
+    const predictBtn = document.getElementById("predictBtn");
+    const resultsList = document.getElementById("resultsList");
+    const statusBanner = document.getElementById("statusBanner");
+
+    let selectedFiles = [];
+
+    async function checkHealth() {
+      try {
+        const res = await fetch("/health");
+        const data = await res.json();
+        if (!data.ready) {
+          const missing = [];
+          if (!data.dlib_installed) missing.push("library <b>dlib</b> belum terpasang");
+          if (!data.predictor_found) missing.push("<b>models/shape_predictor_68_face_landmarks.dat</b> belum ada");
+          if (!data.mlp_model_found) missing.push("<b>models/mlp_facial_palsy.pkl</b> belum ada");
+          statusBanner.className = "status-banner warn";
+          statusBanner.innerHTML = "<b>Perhatian:</b> Backend belum siap (" + missing.join(", ") + ").";
+        }
+      } catch (e) {
+        statusBanner.className = "status-banner warn";
+        statusBanner.textContent = "Gagal memeriksa status server.";
+      }
+    }
+
+    function handleFiles(fileList) {
+      const files = Array.from(fileList || []).filter((f) => f.type.startsWith("image/"));
+      if (files.length === 0) return;
+
+      selectedFiles = files;
+      dropText.textContent = `${files.length} foto dipilih`;
+      previewWrap.innerHTML = "";
+      previewWrap.style.display = "grid";
+
+      files.forEach((file) => {
+        const item = document.createElement("div");
+        item.className = "preview-item";
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(file);
+        img.alt = file.name;
+        const name = document.createElement("div");
+        name.className = "preview-name";
+        name.textContent = file.name;
+        item.appendChild(img);
+        item.appendChild(name);
+        previewWrap.appendChild(item);
+      });
+
+      predictBtn.disabled = false;
+      predictBtn.textContent = `Deteksi ${files.length} Foto`;
+      resultsList.innerHTML = "";
+    }
+
+    imageInput.addEventListener("change", (e) => handleFiles(e.target.files));
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      handleFiles(e.dataTransfer.files);
+    });
+
+    function appendResultCard(fileName, statusClass, titleText, metaText) {
+      const card = document.createElement("div");
+      card.className = `result ${statusClass}`;
+      card.style.marginTop = "0";
+      card.innerHTML = `
+        <div class="result-title">${fileName} — ${titleText}</div>
+        <div class="result-meta">${metaText}</div>
+      `;
+      resultsList.appendChild(card);
+    }
+
+    predictBtn.addEventListener("click", async () => {
+      if (selectedFiles.length === 0) return;
+      predictBtn.disabled = true;
+      predictBtn.textContent = `Memproses ${selectedFiles.length} foto secara bersamaan...`;
+      resultsList.innerHTML = "";
+      const apiUrl = (document.getElementById("apiUrl").value || "/predict").trim();
+
+      await Promise.all(
+        selectedFiles.map(async (file) => {
+          try {
+            const formData = new FormData();
+            formData.append("image", file);
+
+            const res = await fetch(apiUrl, { method: "POST", body: formData });
+            const data = await res.json();
+
+            if (data.status === "success") {
+              const isPalsy = data.hasil_klasifikasi === 1;
+              const conf = data.confidence !== null && data.confidence !== undefined
+                ? `Keyakinan: ${data.confidence}% • `
+                : "";
+              appendResultCard(
+                file.name,
+                isPalsy ? "palsy" : "ok",
+                data.label_teks,
+                `${conf}Waktu proses: ${data.waktu_eksekusi_ms} ms`
+              );
+            } else {
+              appendResultCard(
+                file.name,
+                "err",
+                "Deteksi Gagal",
+                data.error_message || "Terjadi kesalahan saat memproses gambar."
+              );
+            }
+          } catch (err) {
+            appendResultCard(file.name, "err", "Koneksi Gagal", "Tidak dapat menghubungi server.");
+          }
+        })
+      );
+
+      predictBtn.disabled = false;
+      predictBtn.textContent = `Deteksi ${selectedFiles.length} Foto`;
+    });
+
+    checkHealth();
+  </script>
+</body>
+
+</html>

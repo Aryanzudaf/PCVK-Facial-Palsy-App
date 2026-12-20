@@ -300,7 +300,7 @@ class _StrokeDetectionHomePageState extends State<StrokeDetectionHomePage> {
   Uint8List? _imageBytes;
 
   // Konfigurasi Server API (Backend Colab Ngrok / Localhost)
-  String _serverUrl = 'https://undone-print-vocalist.ngrok-free.dev/predict';
+  String _serverUrl = 'https://handiness-scooter-aspire.ngrok-free.dev/predict';
   bool _useServerApi = true;
 
   // State Hasil Analisis
@@ -309,6 +309,8 @@ class _StrokeDetectionHomePageState extends State<StrokeDetectionHomePage> {
   Color _statusColor = const Color(0xFF64748B);
   String _predictionLabel = '- (Belum ada analisis) -';
   String _confidenceScore = '-- %';
+  bool _hasConfidence = false;
+  String _executionTime = '';
   String _asymmetryScore = '';
   String _recommendation =
       'Silakan ambil atau pilih foto wajah untuk memulai deteksi awal.';
@@ -425,9 +427,11 @@ class _StrokeDetectionHomePageState extends State<StrokeDetectionHomePage> {
           final dynamic rawLabel = data['label_teks'] ?? data['label'];
           final dynamic hasilKlasifikasi = data['hasil_klasifikasi'];
 
-          // 1. Tangani kasus wajah tidak terdeteksi / tidak ada label dari server
-          if (rawLabel == null && hasilKlasifikasi == null) {
+          // 1. Tangani status error dari Colab / app.py (baca key 'error_message')
+          if (data['status'] == 'error' ||
+              (rawLabel == null && hasilKlasifikasi == null)) {
             final String serverMsg =
+                data['error_message']?.toString() ??
                 data['error']?.toString() ??
                 data['message']?.toString() ??
                 'Wajah tidak terdeteksi dengan jelas. Pastikan seluruh wajah menghadap lurus ke kamera.';
@@ -437,6 +441,8 @@ class _StrokeDetectionHomePageState extends State<StrokeDetectionHomePage> {
               _isAnalyzing = false;
               _hasResult = false;
               _isSuspect = false;
+              _hasConfidence = false;
+              _executionTime = '';
               _statusText = 'Wajah Tidak Terdeteksi';
               _statusColor = const Color(0xFFD97706);
               _predictionLabel = 'Gagal Mendeteksi Wajah';
@@ -444,26 +450,35 @@ class _StrokeDetectionHomePageState extends State<StrokeDetectionHomePage> {
               _asymmetryScore = '';
               _recommendation = serverMsg;
             });
-            _showSnackBar('Wajah tidak terdeteksi, coba ambil foto ulang.');
+            _showSnackBar(serverMsg);
             return;
           }
 
-          // 2. Format nilai confidence (jika 0.0 - 1.0, kalikan 100)
-          final dynamic confVal = data['confidence'];
+          // 2. Format nilai confidence (muncul jika server mengirimnya, mis. app.py)
+          final dynamic confVal =
+              data['confidence'] ??
+              data['confidence_score'] ??
+              data['probabilitas'] ??
+              data['probability'];
+          bool hasConfidence = false;
           String confidence = '-- %';
           if (confVal != null) {
-            final double? parsedConf = double.tryParse(confVal.toString());
+            final String cleaned = confVal.toString().replaceAll('%', '').trim();
+            final double? parsedConf = double.tryParse(cleaned);
             if (parsedConf != null) {
-              final double pct = parsedConf <= 1.0
-                  ? parsedConf * 100
-                  : parsedConf;
+              final double pct =
+                  parsedConf <= 1.0 ? parsedConf * 100 : parsedConf;
               confidence = '${pct.toStringAsFixed(2)}%';
-            } else {
-              confidence = '$confVal%';
+              hasConfidence = true;
             }
           }
 
-          // 3. Tentukan status suspek & label
+          // 3. Ambil waktu eksekusi dari server (tersedia di Colab & app.py)
+          final dynamic execMs = data['waktu_eksekusi_ms'];
+          final String execText =
+              execMs != null ? 'Waktu Proses: $execMs ms' : '';
+
+          // 4. Tentukan status suspek & label
           final bool isSuspect =
               hasilKlasifikasi == 1 ||
               hasilKlasifikasi?.toString() == '1' ||
@@ -499,6 +514,8 @@ class _StrokeDetectionHomePageState extends State<StrokeDetectionHomePage> {
             _isAnalyzing = false;
             _hasResult = true;
             _isSuspect = isSuspect;
+            _hasConfidence = hasConfidence;
+            _executionTime = execText;
             _statusText = 'Berhasil Dianalisis (Server API)';
             _statusColor = isSuspect
                 ? const Color(0xFFDC2626)
@@ -532,6 +549,8 @@ class _StrokeDetectionHomePageState extends State<StrokeDetectionHomePage> {
       _isAnalyzing = false;
       _hasResult = true;
       _isSuspect = true;
+      _hasConfidence = true; 
+      _executionTime = '';
       _statusText = 'Selesai Dianalisis (Simulasi Lokal)';
       _statusColor = const Color(0xFFDC2626);
       _predictionLabel = 'Indikasi Asimetri Wajah (Suspek Stroke Awal)';
@@ -1114,38 +1133,41 @@ class _StrokeDetectionHomePageState extends State<StrokeDetectionHomePage> {
 
                     const SizedBox(height: 12),
 
-                    Row(
-                      children: [
-                        const Text(
-                          'Tingkat Kepercayaan: ',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF64748B),
+                    if (_hasConfidence) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          const Text(
+                            'Tingkat Kepercayaan: ',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Color(0xFF64748B),
+                            ),
                           ),
-                        ),
-                        Text(
-                          _confidenceScore,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: _hasResult
-                                ? (_isSuspect
-                                      ? const Color(0xFFDC2626)
-                                      : const Color(0xFF059669))
-                                : const Color(0xFF334155),
+                          Text(
+                            _confidenceScore,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: _hasResult
+                                  ? (_isSuspect
+                                        ? const Color(0xFFDC2626)
+                                        : const Color(0xFF059669))
+                                  : const Color(0xFF334155),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
 
-                    if (_asymmetryScore.isNotEmpty) ...[
+                    if (_executionTime.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Text(
-                        _asymmetryScore,
+                        _executionTime,
                         style: const TextStyle(
                           fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF475569),
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF64748B),
                         ),
                       ),
                     ],
